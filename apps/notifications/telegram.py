@@ -12,9 +12,11 @@ API_URL = "https://api.telegram.org/bot{token}/{method}"
 class TelegramError(Exception):
     """Telegram so'rovi xato bilan tugadi. `blocked=True` — foydalanuvchi botni bloklagan."""
 
-    def __init__(self, message, blocked=False):
+    def __init__(self, message, blocked=False, retry_after=None, permanent=False):
         super().__init__(message)
         self.blocked = blocked
+        self.retry_after = retry_after  # 429: Telegram so'ragan kutish (soniya)
+        self.permanent = permanent  # 400/404: qayta urinishning foydasi yo'q
 
 
 def is_configured():
@@ -36,7 +38,18 @@ def _call(method, payload, timeout=15, token=None):
             body = json.load(response)
     except urllib.error.HTTPError as exc:
         # 403 — bot bloklangan yoki chat yopilgan. Xabarda token (URL) ko'rsatilmaydi.
-        raise TelegramError(f"Telegram HTTP {exc.code}", blocked=exc.code == 403) from None
+        retry_after = None
+        if exc.code == 429:
+            try:
+                retry_after = int(json.load(exc)["parameters"]["retry_after"])
+            except (ValueError, KeyError, TypeError):
+                retry_after = 30
+        raise TelegramError(
+            f"Telegram HTTP {exc.code}",
+            blocked=exc.code == 403,
+            retry_after=retry_after,
+            permanent=exc.code in (400, 404),
+        ) from None
     except (urllib.error.URLError, TimeoutError, ValueError) as exc:
         raise TelegramError(f"Telegram'ga ulanib bo'lmadi: {type(exc).__name__}") from None
     if not body.get("ok"):
@@ -69,3 +82,20 @@ def get_updates(offset=None, timeout=30, token=None):
     if offset is not None:
         payload["offset"] = offset
     return _call("getUpdates", payload, timeout=timeout + 10, token=token)
+
+
+def set_webhook(url, secret_token):
+    """Webhook o'rnatadi; Telegram har so'rovda X-Telegram-Bot-Api-Secret-Token yuboradi."""
+    return _call(
+        "setWebhook",
+        {
+            "url": url,
+            "secret_token": secret_token,
+            "allowed_updates": ["message", "callback_query"],
+            "drop_pending_updates": False,
+        },
+    )
+
+
+def delete_webhook():
+    return _call("deleteWebhook", {"drop_pending_updates": False})

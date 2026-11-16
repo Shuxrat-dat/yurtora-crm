@@ -160,7 +160,7 @@ class NotifySettingsView(RoleRequiredMixin, View):
 
     allowed_roles = [User.Role.ADMINISTRATOR]
     template_name = "notifications/notify_settings.html"
-    FIELDS = ("attendance", "payment", "monthly")
+    FIELDS = ("attendance", "payment", "monthly", "schedule", "reminders", "payment_due")
 
     def _context(self, obj):
         from .models import TelegramContact
@@ -187,3 +187,51 @@ class NotifySettingsView(RoleRequiredMixin, View):
         obj.save()
         messages.success(request, "Sozlamalar saqlandi.")
         return redirect("notifications:notify_settings")
+
+
+class AnnouncementView(RoleRequiredMixin, View):
+    """Markaz e'loni: butun markaz, kurs yoki guruh ota-onalariga (navbat orqali, tinch soatlar hisobga olinadi)."""
+
+    allowed_roles = [User.Role.ADMINISTRATOR]
+    template_name = "notifications/announce.html"
+    MAX_LENGTH = 1000
+
+    def _context(self, **extra):
+        from apps.courses.models import Course
+        from apps.groups.models import Group
+
+        return {
+            "courses": Course.objects.order_by("name"),
+            "groups": Group.objects.order_by("name"),
+            "configured": telegram.is_configured(),
+            **extra,
+        }
+
+    def get(self, request):
+        return render(request, self.template_name, self._context())
+
+    def post(self, request):
+        from apps.courses.models import Course
+        from apps.groups.models import Group
+
+        from . import events
+
+        text = (request.POST.get("text") or "").strip()
+        audience = request.POST.get("audience", "all")
+        course = group = None
+        if not text or len(text) > self.MAX_LENGTH:
+            messages.error(request, f"E'lon matni bo'sh bo'lmasligi va {self.MAX_LENGTH} belgidan oshmasligi kerak.")
+            return render(request, self.template_name, self._context(text=text))
+        if audience == "course":
+            course = Course.objects.filter(pk=request.POST.get("course") or 0).first()
+        elif audience == "group":
+            group = Group.objects.filter(pk=request.POST.get("group") or 0).first()
+        elif audience != "all":
+            messages.error(request, "Auditoriya noto'g'ri.")
+            return render(request, self.template_name, self._context(text=text))
+        if audience != "all" and course is None and group is None:
+            messages.error(request, "Kurs yoki guruhni tanlang.")
+            return render(request, self.template_name, self._context(text=text))
+        count = events.queue_announcement(text, course=course, group=group)
+        messages.success(request, f"E'lon navbatga qo'yildi: {count} ta ota-ona.")
+        return redirect("notifications:announce")

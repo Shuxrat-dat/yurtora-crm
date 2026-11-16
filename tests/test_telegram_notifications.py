@@ -59,12 +59,12 @@ def debtor(director_user):
 
 def test_link_token_flow_and_single_use(debtor, configured, admin_user):
     token = services.create_link_token(debtor, admin_user)
-    assert services.deep_link(token) == f"https://t.me/yurtora_test_bot?start={connection.schema_name}_{token.token}"
+    assert services.deep_link(token) == f"https://t.me/yurtora_test_bot?start={connection.schema_name}_{token.raw_token}"
 
-    assert services.link_chat(token.token, 555, "parent") == debtor
+    assert services.link_chat(token.raw_token, 555, "parent") == debtor
     assert TelegramContact.objects.filter(student=debtor, chat_id=555, is_active=True).exists()
     # ikkinchi marta ishlamaydi
-    assert services.link_chat(token.token, 777) is None
+    assert services.link_chat(token.raw_token, 777) is None
 
 
 def test_expired_or_unknown_token_rejected(debtor):
@@ -81,7 +81,7 @@ def test_bot_start_and_stop_commands(debtor, admin_user):
     update = {
         "message": {
             "chat": {"id": 42, "type": "private"},
-            "text": f"/start {token.token}",
+            "text": f"/start {token.raw_token}",
             "from": {"username": "mom"},
         }
     }
@@ -96,7 +96,7 @@ def test_bot_start_and_stop_commands(debtor, admin_user):
 def test_bot_ignores_groups_and_plain_text(debtor, admin_user):
     token = services.create_link_token(debtor, admin_user)
     group_update = {
-        "message": {"chat": {"id": -9, "type": "group"}, "text": f"/start {token.token}"}
+        "message": {"chat": {"id": -9, "type": "group"}, "text": f"/start {token.raw_token}"}
     }
     assert services.handle_update(group_update) is None
     plain = {"message": {"chat": {"id": 1, "type": "private"}, "text": "salom"}}

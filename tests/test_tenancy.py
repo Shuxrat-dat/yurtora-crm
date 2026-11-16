@@ -184,7 +184,7 @@ def _start(chat_id, payload):
 def test_bot_links_parent_in_the_right_center(other_center):
     student = Student.objects.create(first_name="Ali", last_name="Valiyev", phone="+998900000001")
     token = services.create_link_token(student)
-    chat_id, reply = _start(555, f"testcenter_{token.token}")
+    chat_id, reply = _start(555, f"testcenter_{token.raw_token}")
     assert "Valiyev" in reply and TelegramContact.objects.filter(chat_id=555).exists()
     with schema_context("other"):
         assert not TelegramContact.objects.exists()
@@ -193,19 +193,19 @@ def test_bot_links_parent_in_the_right_center(other_center):
 def test_bot_rejects_token_used_with_another_center_or_unknown_center(other_center):
     student = Student.objects.create(first_name="Ali", last_name="Valiyev", phone="+998900000001")
     token = services.create_link_token(student)
-    assert _start(555, f"other_{token.token}")[1] == routing.INVALID_LINK  # token boshqa markazniki
-    assert _start(555, f"nope_{token.token}")[1] == routing.INVALID_LINK  # bunday markaz yo'q
-    assert _start(555, token.token)[1] == routing.INVALID_LINK  # markaz kodisiz eski havola
+    assert _start(555, f"other_{token.raw_token}")[1] == routing.INVALID_LINK  # token boshqa markazniki
+    assert _start(555, f"nope_{token.raw_token}")[1] == routing.INVALID_LINK  # bunday markaz yo'q
+    assert _start(555, token.raw_token)[1] == routing.INVALID_LINK  # markaz kodisiz eski havola
     assert not TelegramContact.objects.exists()
 
 
 def test_bot_stop_unlinks_chat_in_all_centers(other_center):
     s1 = Student.objects.create(first_name="Ali", last_name="Valiyev", phone="+998900000001")
-    _start(555, f"testcenter_{services.create_link_token(s1).token}")
+    _start(555, f"testcenter_{services.create_link_token(s1).raw_token}")
     with schema_context("other"):
         s2 = Student.objects.create(first_name="Vali", last_name="Aliyev", phone="+998900000002")
         token2 = services.create_link_token(s2)
-    _start(555, f"other_{token2.token}")
+    _start(555, f"other_{token2.raw_token}")
     _, reply = routing.handle_update({"message": {"chat": {"id": 555, "type": "private"}, "text": "/stop"}})
     assert reply == "Bildirishnomalar o'chirildi."
     assert not TelegramContact.objects.filter(is_active=True).exists()

@@ -165,3 +165,39 @@ Yuborilganlar tarixi `NotificationLog` jadvalida saqlanadi.
   ishlamaydi, tasdiq paytida allaqachon to'lagan o'quvchilar o'tkazib yuboriladi.
 - Vaqtni o'zgartirish: `TELEGRAM_DIGEST_WEEKDAY` (0 = dushanba) va `TELEGRAM_DIGEST_HOUR` (.env).
 - Jadvalni bot jarayonining o'zi tekshiradi (har ~30 soniyada), alohida cron kerak emas.
+
+## Telegram bot: ota-onalar uchun bildirishnomalar (umumiy bot, barcha markazlar)
+
+Bitta Yurtora boti barcha markazlarga xizmat qiladi: ulanish havolasida markaz kodi bor (`/start <markaz>_<token>`),
+xabarlar markaz nomi bilan ketadi. CRM Telegram'ga bog'liq emas: voqealar markaz sxemasidagi `NotificationLog` navbatiga
+yoziladi, bot jarayoni (`run_telegram_bot`) ularni yuboradi.
+
+**Xabarlar:** davomat (kelmadi/kechikdi), to'lov qabul qilindi (qolgan qarz bilan), oylik hisobot, dars bekor qilindi /
+ko'chirildi / o'qituvchi almashdi, dars boshlanishiga 2 soat qolganda eslatma, to'lov muddati eslatmasi, markaz e'lonlari
+(`/notifications/announce/`). Markaz xabar turlarini «Telegram xabarlari» sahifasida yoqadi/o'chiradi.
+
+**Bot yaratish:** @BotFather → `/newbot` → token va username; `.env` ga `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`
+(tokenni repozitoriyga kiritmang).
+
+**Ota-onani ulash:** o'quvchi kartasi → Telegram → «Ulanish havolasini yaratish». Token bir martalik, 72 soat amal
+qiladi, bazada faqat SHA-256 xeshi saqlanadi. Bir ota-ona bir nechta farzandga (hatto turli markazlarda), bir farzandga
+bir nechta ota-ona ulanishi mumkin. Ulanish — xabar olishga rozilik (`consent_at`). Ota-ona buyruqlari: `/start`,
+`/children`, `/language` (uz/ru), `/settings` (xabar turlarini yoqish/o'chirish), `/stop`. Ota-ona faqat o'z
+chat'iga ulangan o'quvchilarni ko'radi; buyruqlar uchun limit: daqiqasiga 10 ta.
+
+**Ishga tushirish:**
+- dev (polling): `python manage.py run_telegram_bot`
+- production (webhook): `.env` ga `TELEGRAM_UPDATES_MODE=webhook` va `TELEGRAM_WEBHOOK_SECRET=<uzun tasodifiy qator>`
+  (`python -c "import secrets; print(secrets.token_urlsafe(32))"`), so'ng bir marta:
+  `python manage.py set_telegram_webhook --url https://<asosiy domen>/telegram/webhook/`
+  Manzil ommaviy (Yurtora asosiy) domenda. Telegram har so'rovda `X-Telegram-Bot-Api-Secret-Token` yuboradi, mos
+  kelmasa 403. Polling'ga qaytish: `set_telegram_webhook --delete` va `TELEGRAM_UPDATES_MODE=polling`. Xabarlarni
+  yuboradigan ishchi baribir `bot` xizmati — webhook rejimida u faqat navbatni yuboradi.
+
+**Ishonchlilik:** bitta voqea (`kind` + `ref`) bitta chatga faqat bir marta navbatga tushadi (yuborilgandan keyin ham);
+xatoda 30s, 60s, 120s ... (1 soatgacha) bilan qayta uriniladi, 6 urinishdan keyin `failed`; 429 da `retry_after`
+kutiladi; 403 da chat nofaol qilinadi; global ~30 xabar/s va bitta chatga ~1 xabar/s. Tinch soatlar 22:00-08:00
+(Asia/Tashkent): shoshilinch bo'lmagan xabarlar ertalabgacha kechiktiriladi; bugungi dars o'zgarishi va dars eslatmasi
+shoshilinch. To'lov muddati — har oyning 1-kuni: `TELEGRAM_PAYMENT_REMIND_DAYS` kun oldin va oy boshidan
+`TELEGRAM_PAYMENT_GRACE_DAYS` kundan keyin (haftasiga bir marta) qarzi borlarga. Yuborilgan xabar matni bazada saqlanmaydi.
+

@@ -127,7 +127,10 @@ def test_temporary_error_does_not_lose_other_messages(school, monkeypatch):
     monkeypatch.setattr(telegram, "send_message", send)
     services.process_pending_notifications(pause=0)
     assert seen == [21, 22]
-    assert NotificationLog.objects.get(chat_id=21).status == "failed" and NotificationLog.objects.get(chat_id=22).status == "sent"
+    # vaqtinchalik xato: xabar yo'qolmaydi, backoff bilan qayta uriniladi; boshqa xabar yuboriladi
+    failed_one = NotificationLog.objects.get(chat_id=21)
+    assert failed_one.status == "pending" and failed_one.attempts == 1 and failed_one.send_after is not None
+    assert NotificationLog.objects.get(chat_id=22).status == "sent"
 
 
 def test_pending_counts_towards_cooldown(school, sent):

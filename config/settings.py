@@ -217,3 +217,12 @@ TELEGRAM_BOT_USERNAME = env.str("TELEGRAM_BOT_USERNAME", default="")
 TELEGRAM_REMINDER_COOLDOWN_DAYS = env.int("TELEGRAM_REMINDER_COOLDOWN_DAYS", default=3)
 TELEGRAM_DIGEST_WEEKDAY = env.int("TELEGRAM_DIGEST_WEEKDAY", default=0)  # 0 = dushanba
 TELEGRAM_DIGEST_HOUR = env.int("TELEGRAM_DIGEST_HOUR", default=9)  # Asia/Tashkent
+
+# Ota-onalar boti: webhook (production) yoki polling (dev); tinch soatlar va eslatmalar
+TELEGRAM_UPDATES_MODE = env.str("TELEGRAM_UPDATES_MODE", default="polling")  # polling | webhook
+TELEGRAM_WEBHOOK_SECRET = env.str("TELEGRAM_WEBHOOK_SECRET", default="")
+TELEGRAM_QUIET_START_HOUR = env.int("TELEGRAM_QUIET_START_HOUR", default=22)  # Asia/Tashkent
+TELEGRAM_QUIET_END_HOUR = env.int("TELEGRAM_QUIET_END_HOUR", default=8)
+TELEGRAM_LESSON_REMINDER_HOURS = env.int("TELEGRAM_LESSON_REMINDER_HOURS", default=2)
+TELEGRAM_PAYMENT_REMIND_DAYS = env.int("TELEGRAM_PAYMENT_REMIND_DAYS", default=3)  # oyning 1-kunigacha
+TELEGRAM_PAYMENT_GRACE_DAYS = env.int("TELEGRAM_PAYMENT_GRACE_DAYS", default=5)  # shundan keyin "muddati o'tdi"

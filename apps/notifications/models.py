@@ -15,6 +15,15 @@ class TelegramContact(models.Model):
     username = models.CharField("Telegram username", max_length=64, blank=True)
     is_active = models.BooleanField("Faol", default=True)
     created_at = models.DateTimeField("Ulangan vaqti", auto_now_add=True)
+    # Ota-ona tili va xabar turlari bo'yicha sozlamalari (/language, /settings)
+    language = models.CharField(max_length=2, default="uz")
+    # Ulanish (/start) paytida xabar olishga rozilik vaqti
+    consent_at = models.DateTimeField(null=True, blank=True)
+    notify_payments = models.BooleanField(default=True)
+    notify_attendance = models.BooleanField(default=True)
+    notify_schedule = models.BooleanField(default=True)
+    notify_reminders = models.BooleanField(default=True)
+    notify_announcements = models.BooleanField(default=True)
 
     class Meta:
         verbose_name = "Telegram aloqa"
@@ -62,6 +71,10 @@ class NotificationLog(models.Model):
         ATTENDANCE = "attendance", "Davomat"
         PAYMENT = "payment", "To'lov qabul qilindi"
         MONTHLY = "monthly", "Oylik hisobot"
+        SCHEDULE = "schedule", "Jadval o'zgardi"
+        LESSON_REMINDER = "lesson_reminder", "Dars eslatmasi"
+        PAYMENT_DUE = "payment_due", "To'lov muddati eslatmasi"
+        ANNOUNCEMENT = "announcement", "E'lon"
 
     class Status(models.TextChoices):
         PENDING = "pending", "Navbatda"
@@ -80,7 +93,10 @@ class NotificationLog(models.Model):
     # Voqea kaliti: "att<davomat id>", "pay<yozuv id>", "m202610" — bitta voqea bir chatga bir marta
     ref = models.CharField(max_length=32, blank=True, default="")
     # Shu vaqtgacha yuborilmaydi: davomat xatosini o'qituvchi tuzatib ulgurishi uchun
+    # Qayta urinish ham shu maydon orqali: backoff, 429 retry_after va tinch soatlar uchun kechiktirish
     send_after = models.DateTimeField(null=True, blank=True)
+    attempts = models.PositiveSmallIntegerField(default=0)
+    urgent = models.BooleanField(default=False)  # shoshilinch xabar tinch soatlarda ham yuboriladi
     text = models.TextField()
     status = models.CharField(max_length=10, choices=Status.choices)
     error = models.CharField(max_length=255, blank=True)
@@ -97,7 +113,10 @@ class NotificationLog(models.Model):
         ordering = ["-created_at", "-id"]
         verbose_name = "Bildirishnoma jurnali"
         verbose_name_plural = "Bildirishnomalar jurnali"
-        indexes = [models.Index(fields=["student", "kind", "status", "created_at"])]
+        indexes = [
+            models.Index(fields=["student", "kind", "status", "created_at"]),
+            models.Index(fields=["status", "send_after"], name="idx_notiflog_status_after"),
+        ]
         constraints = [
             # Bir chatga bir o'quvchi uchun navbatda faqat bitta xabar: qo'sh bosish dublikat yaratmaydi
             models.UniqueConstraint(
@@ -167,6 +186,9 @@ class NotifySettings(models.Model):
     attendance = models.BooleanField("Kelmadi / kechikdi xabari", default=True)
     payment = models.BooleanField("To'lov qabul qilindi xabari", default=True)
     monthly = models.BooleanField("Oylik hisobot (davomat va balans)", default=True)
+    schedule = models.BooleanField("Jadval o'zgarishi (bekor, ko'chirish, o'qituvchi almashishi)", default=True)
+    reminders = models.BooleanField("Dars boshlanishidan oldingi eslatma", default=True)
+    payment_due = models.BooleanField("To'lov muddati eslatmasi", default=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:

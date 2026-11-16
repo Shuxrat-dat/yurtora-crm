@@ -59,3 +59,10 @@ def _clear_cache():
     cache.clear()
     yield
     cache.clear()
+
+
+@pytest.fixture(autouse=True)
+def _no_quiet_hours(settings):
+    """Testlar kun vaqtiga bog'liq bo'lmasin: tinch soatlar o'chirilgan (ularni tekshiradigan testlar yoqadi)."""
+    settings.TELEGRAM_QUIET_START_HOUR = 0
+    settings.TELEGRAM_QUIET_END_HOUR = 0

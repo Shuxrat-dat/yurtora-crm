@@ -8,17 +8,19 @@ Sxema nomida "_" bo'lmaydi (faqat harf va raqam), shuning uchun birinchi "_" —
 """
 
 import logging
+import time
 
 from django.db import connection
 from django_tenants.utils import schema_context
 
 from apps.tenants.services import active_center_schemas, center_schema_is_active
 
-from . import digest, events, services, telegram
+from . import digest, events, messages, parent_bot, services, telegram
 
 logger = logging.getLogger(__name__)
 
-INVALID_LINK = "Havola yaroqsiz yoki muddati tugagan. Administratordan yangi havola so'rang."
+INVALID_LINK = messages.t("uz", "bad_link")  # til noma'lum bo'lganda (va testlar uchun) standart matn
+_last_scan = {"lessons": 0.0, "payments": 0.0}
 
 
 def payload_for(token_value: str) -> str:
@@ -46,14 +48,24 @@ def handle_update(update):
     if not chat_id or not text.startswith("/") or chat.get("type") != "private":
         return None  # faqat shaxsiy chatdagi buyruqlar (guruhlarga qarz ma'lumoti chiqmasin)
 
+    sender = message.get("from") or {}
+    code = sender.get("language_code", "") or ""
+    lang = parent_bot.language_for(chat_id, code)
+
+    state = parent_bot.rate_limit_state(chat_id)
+    if state == 1:
+        return chat_id, messages.t(lang, "too_many")
+    if state == 2:
+        return None
+
     command, _, argument = text.partition(" ")
     command = command.split("@")[0].lower()
-    argument = argument.strip()
+    argument = argument.strip()[:128]
 
     if command == "/start" and argument:
         schema, rest = _split_payload(argument)
         if schema is None:
-            return chat_id, INVALID_LINK
+            return chat_id, messages.t(lang, "bad_link")
         local = dict(update, message=dict(message, text=f"/start {rest}"))
         with schema_context(schema):
             return services.handle_update(local)
@@ -63,13 +75,19 @@ def handle_update(update):
         for schema in active_center_schemas():
             with schema_context(schema):
                 count += services.unlink_chat(chat_id) + digest.deactivate_admin_chat(chat_id)
-        return chat_id, "Bildirishnomalar o'chirildi." if count else "Faol ulanish topilmadi."
+        return chat_id, messages.t(lang, "stopped" if count else "nothing_active")
 
-    return chat_id, services.help_text()  # ommaviy sxemada: umumiy Yurtora boti matni
+    if command in ("/children", "/language", "/settings"):
+        return parent_bot.handle_command(command, argument, chat_id, code)
+
+    return chat_id, messages.t(lang, "help_public")  # ommaviy sxemada: umumiy Yurtora boti matni
 
 
 def handle_callback(callback):
     """Haftalik ro'yxat tugmasi: <sxema>:<amal>:<id> -> o'sha markazda qayta ishlanadi."""
+    if parent_bot.is_parent_callback(callback):
+        parent_bot.handle_callback(callback)
+        return
     schema, sep, rest = (callback.get("data") or "").partition(":")
     if not sep or not center_schema_is_active(schema):
         telegram.answer_callback_query(callback.get("id"))
@@ -99,3 +117,37 @@ def weekly_digest_everywhere():
                 events.maybe_send_monthly_reports()
             except Exception:  # bitta markaz xatosi boshqalarini to'xtatmasin
                 logger.exception("Oylik hisobot xato: %s", schema)
+
+
+def process_update(update):
+    """Polling ham, webhook ham shu yerdan o'tadi: tugma bosilishi yoki buyruq + javob yuborish."""
+    if "callback_query" in update:
+        handle_callback(update["callback_query"])
+        return
+    reply = handle_update(update)
+    if reply:
+        telegram.send_message(*reply)
+
+
+def _due_to_scan(name, every_seconds):
+    current = time.monotonic()
+    if current - _last_scan[name] < every_seconds:
+        return False
+    _last_scan[name] = current
+    return True
+
+
+def schedulers_everywhere():
+    """Dars eslatmalari (har daqiqa) va to'lov muddati eslatmalari (soatiga bir marta, tunda emas)."""
+    from .services import is_quiet_time
+
+    lessons = _due_to_scan("lessons", 60)
+    payments = _due_to_scan("payments", 3600) and not is_quiet_time()
+    if not (lessons or payments):
+        return
+    for schema in active_center_schemas():
+        with schema_context(schema):
+            if lessons:
+                events.maybe_queue_lesson_reminders()
+            if payments:
+                events.maybe_queue_payment_reminders()

@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+
+{% block title %}E'lon yuborish — Yurtora CRM{% endblock %}
+
+{% block content %}
+<div class="space-y-6 max-w-2xl">
+    <div>
+        <a href="{% url 'notifications:notify_settings' %}" class="text-sm text-indigo-600 hover:underline">&larr; Telegram xabarlari</a>
+        <h1 class="text-2xl font-bold text-slate-900 mt-1">Ota-onalarga e'lon</h1>
+    </div>
+
+    {% if not configured %}
+    <div class="bg-amber-50 border border-amber-200 rounded-xl p-4 text-sm text-amber-800">
+        Telegram bot sozlanmagan (TELEGRAM_BOT_TOKEN). E'lon navbatga tushadi, lekin bot ishga tushmaguncha yuborilmaydi.
+    </div>
+    {% endif %}
+
+    <form method="post" class="bg-white p-5 rounded-xl shadow-sm border border-slate-200 space-y-4" onsubmit="return confirm('E\'lon ota-onalarga yuborilsinmi?')">
+        {% csrf_token %}
+        <label class="block text-sm font-medium text-slate-700">Kimga
+            <select name="audience" class="mt-1 w-full px-3 py-2 border border-slate-300 rounded-lg">
+                <option value="all">Butun markaz</option>
+                <option value="course">Kurs bo'yicha</option>
+                <option value="group">Guruh bo'yicha</option>
+            </select>
+        </label>
+        <label class="block text-sm font-medium text-slate-700">Kurs
+            <select name="course" class="mt-1 w-full px-3 py-2 border border-slate-300 rounded-lg">
+                <option value="">—</option>
+                {% for c in courses %}<option value="{{ c.pk }}">{{ c.name }}</option>{% endfor %}
+            </select>
+        </label>
+        <label class="block text-sm font-medium text-slate-700">Guruh
+            <select name="group" class="mt-1 w-full px-3 py-2 border border-slate-300 rounded-lg">
+                <option value="">—</option>
+                {% for g in groups %}<option value="{{ g.pk }}">{{ g.name }}</option>{% endfor %}
+            </select>
+        </label>
+        <label class="block text-sm font-medium text-slate-700">Matn (aynan shu holda yuboriladi)
+            <textarea name="text" rows="5" maxlength="1000" required class="mt-1 w-full px-3 py-2 border border-slate-300 rounded-lg">{{ text|default:"" }}</textarea>
+        </label>
+        <button type="submit" class="mv-btn mv-btn--primary">Yuborish</button>
+    </form>
+</div>
+{% endblock %}

@@ -32,6 +32,19 @@
             <input type="checkbox" name="monthly" class="mt-1 h-5 w-5" {% if obj.monthly %}checked{% endif %}>
             <span><b>Oylik hisobot</b><br><span class="text-sm text-slate-500">Har oyning 1-kuni: o'tgan oy davomati (%) va to'lov holati.</span></span>
         </label>
+        <label class="flex items-start gap-3">
+            <input type="checkbox" name="schedule" class="mt-1 h-5 w-5" {% if obj.schedule %}checked{% endif %}>
+            <span><b>Jadval o'zgarishi</b><br><span class="text-sm text-slate-500">Dars bekor qilindi, ko'chirildi yoki o'qituvchi almashdi.</span></span>
+        </label>
+        <label class="flex items-start gap-3">
+            <input type="checkbox" name="reminders" class="mt-1 h-5 w-5" {% if obj.reminders %}checked{% endif %}>
+            <span><b>Dars eslatmasi</b><br><span class="text-sm text-slate-500">Dars boshlanishiga bir necha soat qolganda.</span></span>
+        </label>
+        <label class="flex items-start gap-3">
+            <input type="checkbox" name="payment_due" class="mt-1 h-5 w-5" {% if obj.payment_due %}checked{% endif %}>
+            <span><b>To'lov muddati eslatmasi</b><br><span class="text-sm text-slate-500">Har oyning 1-kuni: muddatdan oldin va keyin qarzi borlarga.</span></span>
+        </label>
+        <p class="text-sm text-slate-500"><a href="{% url 'notifications:announce' %}" class="text-indigo-600 hover:underline">Ota-onalarga e'lon yuborish</a></p>
         <p class="text-sm text-slate-500">Qarz eslatmalari avvalgidek faqat siz tasdiqlaganda yuboriladi (<a href="{% url 'notifications:debt_reminders' %}" class="text-indigo-600 hover:underline">Qarz eslatmalari</a>).</p>
         <button type="submit" class="mv-btn mv-btn--primary">Saqlash</button>
     </form>

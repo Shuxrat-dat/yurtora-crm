@@ -9,6 +9,7 @@ tushsa yoki ulanish uzilsa, bot o'zi tiklanadi). Xatolar to'liq izi bilan jurnal
 import logging
 import time
 
+from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 from django.db import Error as DatabaseError
 from django.db import close_old_connections, connection
@@ -39,13 +40,22 @@ class Command(BaseCommand):
         if not telegram.is_configured():
             raise CommandError("TELEGRAM_BOT_TOKEN sozlanmagan.")
 
-        self.stdout.write("Telegram bot ishga tushdi. To'xtatish: Ctrl+C")
+        webhook_mode = settings.TELEGRAM_UPDATES_MODE == "webhook" and not options["once"]
+        self.stdout.write(
+            f"Telegram bot ishga tushdi ({'webhook' if webhook_mode else 'polling'}). To'xtatish: Ctrl+C"
+        )
         offset = None
         attempts = {}
         try:
             while True:
                 refresh_db_connection()
                 backlog = self._send_pending()
+                self._schedulers()
+                if webhook_mode:
+                    # Yangilanishlarni Django webhook qabul qiladi; bu jarayon faqat xabarlarni yuboradi
+                    self._weekly_digest()
+                    time.sleep(1 if backlog else 3)
+                    continue
                 try:
                     # Navbatda xabar qolgan bo'lsa, uzoq kutmaymiz: keyingi aylanishda yana yuboramiz
                     updates = telegram.get_updates(
@@ -93,6 +103,17 @@ class Command(BaseCommand):
             logger.exception("Navbatdagi xabarlarni yuborishda xato")
         return False
 
+    def _schedulers(self):
+        """Dars va to'lov eslatmalarini navbatga qo'yadi (markazlar bo'yicha)."""
+        try:
+            routing.schedulers_everywhere()
+        except DatabaseError:
+            logger.exception("Eslatmalar: ma'lumotlar bazasi xatosi")
+            if not connection.in_atomic_block:
+                connection.close()
+        except Exception:  # eslatma xatosi botni to'xtatmasin
+            logger.exception("Eslatmalarni tayyorlashda xato")
+
     def _weekly_digest(self):
         try:
             routing.weekly_digest_everywhere()
@@ -106,12 +127,7 @@ class Command(BaseCommand):
     def _process(self, update):
         """True — update qayta ishlandi (yoki qayta ishlab bo'lmaydi); False — BD xatosi, qayta urinish kerak."""
         try:
-            if "callback_query" in update:
-                routing.handle_callback(update["callback_query"])
-                return True
-            reply = routing.handle_update(update)
-            if reply:
-                telegram.send_message(*reply)
+            routing.process_update(update)
         except telegram.TelegramError as exc:
             self.stderr.write(f"Javob yuborilmadi: {exc}")
         except DatabaseError:

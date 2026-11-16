@@ -128,6 +128,10 @@ def cancel_lesson(lesson: Lesson, reason: str = "", user=None) -> Lesson:
     from apps.finance.services import reverse_lesson_charges
 
     reverse_lesson_charges(lesson, user=user)
+    # Ota-onaga xabar: faqat yozuv bazaga tushgandan keyin navbatga qo'yiladi
+    from apps.notifications import events
+
+    transaction.on_commit(lambda: events.on_lesson_cancelled(lesson.pk))
     return lesson
 
 
@@ -155,6 +159,7 @@ def reschedule_lesson(
         exclude_lesson_pk=lesson.pk,
     )
 
+    old_date, old_start = lesson.date, lesson.start_time
     old_info = f"{lesson.date} {lesson.start_time:%H:%M}"
     note_prefix = f"[Ko'chirildi: {old_info} dan] {reason}".strip()
     lesson.note = (note_prefix + "\n" + lesson.note).strip() if lesson.note else note_prefix
@@ -163,6 +168,10 @@ def reschedule_lesson(
     lesson.end_time = new_end_time
     lesson.room = room
     lesson.save(update_fields=["date", "start_time", "end_time", "room", "note", "updated_at"])
+    if (old_date, old_start) != (new_date, new_start_time):
+        from apps.notifications import events
+
+        transaction.on_commit(lambda: events.on_lesson_moved(lesson.pk, old_date, old_start))
     return lesson
 
 
@@ -243,7 +252,12 @@ def reassign_future_lessons(group, teacher, today=None):
             end_time__gt=lesson.start_time,
         ).exclude(pk=lesson.pk)
         conflicts += clash.exists()
-    Lesson.objects.filter(pk__in=[lesson.pk for lesson in lessons]).update(teacher=teacher)
+    lesson_ids = [lesson.pk for lesson in lessons]
+    Lesson.objects.filter(pk__in=lesson_ids).update(teacher=teacher)
+    if lesson_ids:
+        from apps.notifications import events
+
+        transaction.on_commit(lambda: events.on_teacher_changed(group.pk, teacher.pk, lesson_ids))
     return len(lessons), conflicts
 
 
